@@ -113,12 +113,20 @@ def lint(text, expected_register=None):
                 f"{share:.0%} minority). Pick one per surface: product page = 합니다체, "
                 f"in-product and support = 해요체.")
 
-    if expected_register == "합니다체" and n_informal > 2:
-        add(WARN, "register-expected", 0, "",
-            f"expected 합니다체 but found {n_informal} 해요체 markers.")
-    if expected_register == "해요체" and n_formal > 2:
-        add(WARN, "register-expected", 0, "",
-            f"expected 해요체 but found {n_formal} 합니다체 markers.")
+    #   With an explicit --register the contract is strict: one sentence in the
+    #   other register is a finding, because the file is meant to be uniform. The
+    #   heuristic above needs volume before it speaks; a human who names the
+    #   register has already done that part, so it must not go quiet on short text.
+    if expected_register == "합니다체" and n_informal:
+        add(ERROR, "register-expected", 0, "",
+            f"expected 합니다체 but found {n_informal} 해요체 marker(s). One is enough "
+            f"to fail: the whole file is meant to be 합니다체. If you quote speech in "
+            f"the other register, check that file without --register.")
+    if expected_register == "해요체" and n_formal:
+        add(ERROR, "register-expected", 0, "",
+            f"expected 해요체 but found {n_formal} 합니다체 marker(s). One is enough "
+            f"to fail: the whole file is meant to be 해요체. If you quote speech in "
+            f"the other register, check that file without --register.")
 
     # 2. translationese
     for i, line in enumerate(lines, 1):

@@ -184,3 +184,19 @@ if fails:
     print(f"{len(fails)} FAILED: {', '.join(fails)}")
     sys.exit(1)
 print("all tests passed")
+
+# 15. Short text: one sentence in the other register must fail --register. The
+#     heuristic needs volume before it speaks, but a human naming the register
+#     does not. This is the exact shape a reader reported: three sentences,
+#     one of them 해요체, and the old code said nothing.
+MIXED = "결제가 완료되었습니다. 영수증은 이메일로 보내 드립니다. 다시 시도해 주세요.\n"
+r = run(["--register", "합니다체", "-"], MIXED)
+check("3-sentence file with one 해요체 ending is flagged",
+      "register-expected" in r.stdout, r.stdout[:200])
+check("...and exits 1", r.returncode == 1, r.returncode)
+
+# 16. Without --register the heuristic stays quiet on that short file: documented,
+#     not a bug. If this starts firing, the README note is wrong.
+r = run(["-"], MIXED)
+check("heuristic stays quiet on short files without --register",
+      "register-mix" not in r.stdout, r.stdout[:200])

@@ -32,7 +32,7 @@ running the code.
 | Check | Example | Level |
 |---|---|---|
 | Translationese phrases | `~에 대해`, `~를 통해`, `~의 경우`, `~에 있어서`, `귀하`, `당신`, `제공합니다` | warn |
-| Register mixing | `합니다체` and `해요체` in the same file | error/warn |
+| Register mixing | `합니다체` and `해요체` in the same file (heuristic: needs ≥6 markers, ≥3 in the minority; `--register` makes one marker in the other register an error) | error/warn |
 | Particle after a variable | `{name}은` / `{name}를` — wrong for half your users | error |
 | Spacing errors | `수있`, `할수있` → `수 있`, `할 수 있` | warn |
 | Placeholder damage | `{0}` reordered, dropped or duplicated | error |
@@ -46,6 +46,12 @@ running the code.
   context. `여러분` is flagged in UI copy and is perfectly fine in an ad — the
   check is a prompt to look, not a verdict.
 - It is not a translator. It never rewrites your text; it points.
+
+The register heuristic is deliberately conservative: it stays silent until a file
+has at least six register markers and at least three in the minority, because one
+stray ending in a short file is usually quoted speech, not a mistake. If you know
+which register a file should be in, say so — `--register 합니다체` fails on a single
+해요체 ending, which is the check you want for a short string file.
 
 The linter is roughly half the job. The other half — which register to pick and
 why, the twelve tells with before → after pairs, what a Korean support reply
