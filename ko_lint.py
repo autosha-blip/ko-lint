@@ -6,13 +6,19 @@ stronger pass) only has to judge the things a machine cannot.
 
 Usage:
   python3 ko_lint.py FILE [FILE ...]          # human-readable report
+  python3 ko_lint.py DIR [DIR ...]            # all *.md and *.txt under DIR, recursively
   python3 ko_lint.py --json FILE              # machine-readable
   python3 ko_lint.py --register 합니다체 FILE  # expected register, to catch mixing
   echo "text" | python3 ko_lint.py -
 
-Exit code 1 if any error-level finding, 0 otherwise.
+Exit codes:
+  0  no error-level findings
+  1  at least one error-level finding
+  2  usage problem (unknown flag, unreadable file, nothing to check)
 """
+import argparse
 import json
+import os
 import re
 import sys
 
@@ -161,35 +167,84 @@ def lint(text, expected_register=None):
     return findings
 
 
-def main(argv):
-    as_json = "--json" in argv
-    register = None
-    files = []
-    i = 0
-    while i < len(argv):
-        a = argv[i]
-        if a == "--json":
-            pass
-        elif a == "--register":
-            i += 1
-            register = argv[i]
+SKIP_DIRS = {".git", ".hg", ".svn", "__pycache__", "node_modules", ".venv", "venv", "dist", "build"}
+TEXT_EXTS = (".md", ".txt")
+
+
+def _die(msg):
+    print(msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def expand_paths(paths):
+    """Turn a mix of files, directories and '-' into a file list.
+
+    Directories are searched recursively for *.md and *.txt. Raises
+    SystemExit(2) if something named cannot be read or nothing was found,
+    because silently linting zero files in CI is worse than failing.
+    """
+    files, seen_stdin = [], False
+    for p in paths:
+        if p == "-":
+            if not seen_stdin:
+                files.append("-")
+                seen_stdin = True
+            continue
+        if os.path.isdir(p):
+            found = []
+            for root, dirs, names in os.walk(p):
+                dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
+                found.extend(os.path.join(root, n) for n in sorted(names)
+                             if n.lower().endswith(TEXT_EXTS))
+            if not found:
+                _die(f"ko_lint.py: no {'/'.join(TEXT_EXTS)} files under {p!r}")
+            files.extend(found)
+        elif os.path.exists(p):
+            files.append(p)
         else:
-            files.append(a)
-        i += 1
+            _die(f"ko_lint.py: cannot read {p!r}: no such file or directory")
     if not files:
-        print(__doc__.strip())
+        _die("ko_lint.py: nothing to check (pass a file, a directory, or - for stdin)")
+    return files
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(
+        prog="ko_lint.py",
+        description="Mechanical checks for Korean text produced by translation.",
+        epilog="Exit codes: 0 = clean, 1 = error-level findings, 2 = usage problem. "
+               "Directories are searched recursively for *.md and *.txt.",
+    )
+    ap.add_argument("paths", nargs="*", metavar="PATH",
+                    help="files, directories, or - for stdin")
+    ap.add_argument("--json", action="store_true", help="machine-readable JSON output")
+    ap.add_argument("--register", choices=["합니다체", "해요체"], metavar="합니다체|해요체",
+                    help="expected register; flags text that mixes in the other one")
+    args = ap.parse_args(argv)
+    if not args.paths:
+        ap.print_help()
         return 2
 
     results = {}
-    for f in files:
-        text = sys.stdin.read() if f == "-" else open(f, encoding="utf-8").read()
-        results[f] = lint(text, register)
+    stdin_text = None
+    for f in expand_paths(args.paths):
+        try:
+            if f == "-":
+                if stdin_text is None:
+                    stdin_text = sys.stdin.read()
+                text = stdin_text
+            else:
+                with open(f, encoding="utf-8") as fh:
+                    text = fh.read()
+        except (OSError, UnicodeDecodeError) as e:
+            _die(f"ko_lint.py: cannot read {f!r}: {e}")
+        results[f] = lint(text, args.register)
 
-    if as_json:
+    has_error = any(fd["level"] == ERROR for fs in results.values() for fd in fs)
+
+    if args.json:
         print(json.dumps(results, ensure_ascii=False, indent=2))
-        return 1 if any(f["level"] == ERROR for fs in results.values() for f in fs) else 0
     else:
-        worst = 0
         for f, findings in results.items():
             print(f"\n== {f}")
             if not findings:
@@ -200,11 +255,9 @@ def main(argv):
                 print(f"   [{fd['level']:<5}] {fd['rule']:<15} {loc:<6} {fd['message']}")
                 if fd["excerpt"]:
                     print(f"           > {fd['excerpt']}")
-        worst = 1 if any(f["level"] == ERROR for fs in results.values() for f in fs) else 0
         print("\nMechanical checks only. Register, rhythm and whether a Korean would actually "
               "say it still need a reader.")
-        return worst
-    return 0
+    return 1 if has_error else 0
 
 
 if __name__ == "__main__":

@@ -123,6 +123,62 @@ f = ko_lint.lint("귀하의 계정을 통해 로그인하십시오.\n")
 check("findings have required fields", all(
     {"level", "rule", "line", "excerpt", "message"} <= set(x) for x in f), f)
 
+# 12. CLI behaviour: --help, unknown flags, unreadable input, directories.
+r = run(["--help"])
+check("--help exits 0", r.returncode == 0, r.returncode)
+check("--help prints usage", "usage:" in r.stdout.lower(), r.stdout[:60])
+
+r = run(["--bogus", "-"])
+check("unknown flag exits 2", r.returncode == 2, r.returncode)
+check("unknown flag explains itself", "unrecognized" in r.stderr, r.stderr[-80:])
+
+r = run(["--register"])
+check("--register without value exits 2", r.returncode == 2, r.returncode)
+
+r = run(["no-such-file-ko-lint.md"])
+check("missing file exits 2", r.returncode == 2, r.returncode)
+check("missing file is named", "no-such-file-ko-lint.md" in r.stderr, r.stderr)
+
+r = run([])
+check("no arguments exits 2 with help", r.returncode == 2 and "usage:" in r.stdout.lower(),
+      (r.returncode, r.stdout[:40]))
+
+# 13. Directories: *.md and *.txt recursively, other files ignored.
+import shutil
+d = tempfile.mkdtemp()
+try:
+    os.makedirs(os.path.join(d, "sub", "deeper"))
+    with open(os.path.join(d, "a.md"), "w", encoding="utf-8") as fh:
+        fh.write("다시 시도할수있습니다.\n")
+    with open(os.path.join(d, "sub", "b.txt"), "w", encoding="utf-8") as fh:
+        fh.write("주문이 완료되었습니다.\n")
+    with open(os.path.join(d, "sub", "deeper", "c.md"), "w", encoding="utf-8") as fh:
+        fh.write("\uc548녕\n")
+    with open(os.path.join(d, "skip.py"), "w", encoding="utf-8") as fh:
+        fh.write("print('hi')\n")
+    r = run(["--json", d])
+    try:
+        data = json.loads(r.stdout)
+    except Exception:
+        data = {}
+    keys = sorted(os.path.relpath(k, d) for k in data)
+    check("directory finds md+txt recursively", keys == ["a.md", os.path.join("sub", "b.txt"),
+                                                         os.path.join("sub", "deeper", "c.md")], keys)
+    check("directory exit 1 when a file has an error", r.returncode == 1, r.returncode)
+
+    empty = tempfile.mkdtemp()
+    try:
+        r = run([empty])
+        check("empty directory exits 2, not 0", r.returncode == 2, r.returncode)
+    finally:
+        shutil.rmtree(empty)
+finally:
+    shutil.rmtree(d)
+
+# 14. --register actually changes the verdict.
+r = run(["--register", "합니다체", "-"], "이 기능은 정말 좋아요. 이것도 좋아요. 저것도 좋아요.\n")
+check("--register 합니다체 flags 해요체 text", "register-expected" in r.stdout, r.stdout[:200])
+
 print()
 if fails:
     print(f"{len(fails)} FAILED: {', '.join(fails)}")

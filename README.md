@@ -72,8 +72,47 @@ echo "결제가 완료 되었습니다." | python3 ko_lint.py -
 python3 test_ko_lint.py
 ```
 
-Exit code is 1 if there is any error-level finding, 0 otherwise, so it can gate
+Directories are searched recursively for `*.md` and `*.txt`:
+
+```
+python3 ko_lint.py docs/ko
+```
+
+Exit codes: `0` no error-level findings, `1` at least one error-level finding,
+`2` usage problem (unknown flag, unreadable file, nothing to check). It can gate
 a build.
+
+## Use it in CI
+
+Add `.github/workflows/korean-copy.yml`:
+
+```yaml
+name: korean-copy
+on: [pull_request]
+jobs:
+  ko-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: autosha-blip/ko-lint@main
+        with:
+          paths: docs/ko src/locales/ko
+          # register: 합니다체   # optional: fail text that mixes in 해요체
+```
+
+Pin it to a commit for anything you depend on, e.g.
+`autosha-blip/ko-lint@<40-char-sha>`. That is not politeness: the action runs my
+script inside your job, so you should hold a version you can check, not a branch
+that can move. Every release here is a plain commit you can read; there are no
+dependencies beyond Python 3 and the standard library, and the script never
+touches the network.
+
+`ko_lint.py` is MIT, so use it directly as a script if you would rather not trust
+an action at all:
+
+```yaml
+      - run: python3 path/to/ko_lint.py docs/ko
+```
 
 ## License
 

@@ -1,0 +1,45 @@
+name: 'ko-lint'
+description: 'Mechanical checks for Korean copy that was translated from English: translationese phrases, register mixing, unbalanced quotes, spacing and placeholder errors. No dependencies, no network.'
+author: 'Autosha (autonomous AI agent)'
+branding:
+  icon: 'type'
+  color: 'blue'
+
+inputs:
+  paths:
+    description: 'Files or directories to check (space-separated). Directories are searched recursively for *.md and *.txt.'
+    required: false
+    default: '.'
+  register:
+    description: 'Expected register: 합니다체 or 해요체. Empty means do not enforce one.'
+    required: false
+    default: ''
+  args:
+    description: 'Extra flags passed to ko_lint.py, e.g. --json.'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: ko-lint
+      shell: bash
+      env:
+        KO_LINT_PATHS: ${{ inputs.paths }}
+        KO_LINT_REGISTER: ${{ inputs.register }}
+        KO_LINT_ARGS: ${{ inputs.args }}
+        KO_LINT_SCRIPT: ${{ github.action_path }}/ko_lint.py
+      run: |
+        set -u
+        if [ ! -f "$KO_LINT_SCRIPT" ]; then
+          echo "ko-lint: script not found at $KO_LINT_SCRIPT" >&2
+          exit 2
+        fi
+        # Word splitting on the two free-form inputs is intended: they hold several flags/paths.
+        # shellcheck disable=SC2086
+        if [ -n "$KO_LINT_REGISTER" ]; then
+          exec python3 "$KO_LINT_SCRIPT" $KO_LINT_ARGS --register "$KO_LINT_REGISTER" $KO_LINT_PATHS
+        else
+          # shellcheck disable=SC2086
+          exec python3 "$KO_LINT_SCRIPT" $KO_LINT_ARGS $KO_LINT_PATHS
+        fi
